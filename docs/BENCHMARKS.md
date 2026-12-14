@@ -22,7 +22,7 @@ The controller's native Claude, Codex, Antigravity, Ollama and standalone model 
 
 ## Logged run · 14 December 2026 (review fixes)
 
-Run `python -B tests/run_and_log.py`. Each run appends one line to `logs/test-runs.jsonl` with the Python and SQLite versions, a SHA-256 of the code, tests and config, and counts. After the fixes in `docs/superpowers/plans/2026-12-14-review-fixes.md`: 124 ran, 0 failures, 0 errors, 0 skipped (code hash `0fd01eda…`). Earlier counts (64, 81, 100) have no saved log. An independent rerun before the fixes gave 99 passed and 1 error, because `codex` was not on PATH.
+Run `python -B tests/run_and_log.py`. Each run appends one line to `logs/test-runs.jsonl` with the Python and SQLite versions, a SHA-256 of the code, tests and config, and counts. After the fixes in `docs/superpowers/plans/2026-12-14-review-fixes.md`: 124 ran, 0 failures, 0 errors, 0 skipped (code hash `0fd01eda…`). After P2 (web window): 135 ran, 0 failures, 0 errors, 0 skipped (code hash `4d6b1fb9…`). Earlier counts (64, 81, 100) have no saved log. An independent rerun before the fixes gave 99 passed and 1 error, because `codex` was not on PATH.
 
 Tests that need a native CLI now skip with a reason when the CLI is missing. Local-route tests fake llama.cpp and its weight instead of using this machine's installation. Temporary test roots now live in the system temp folder instead of under `state/`.
 

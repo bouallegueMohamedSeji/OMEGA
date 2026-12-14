@@ -30,3 +30,15 @@ Double-click [Vessel.cmd](Vessel.cmd), or run `& "$HOME\Omega\omega.cmd" shell` 
 - Treat this as a foreground foundation for self-contained requests. Existing agents keep their full native interfaces outside Omega. Never submit protected content here.
 
 [Master plan](PROJECT_OMEGA_MASTER_PLAN.md) · [Inventory](docs/AUDIT.md) · [Operations](docs/OPERATIONS.md) · [Validation](docs/BENCHMARKS.md) · [Recovery](docs/ROLLBACK.md)
+
+## Omega in a browser window
+
+Double-click `OmegaWeb.cmd`. Omega then opens as its own window (Edge app mode, or your default browser) and keeps a small console open. Close that console to stop Omega.
+
+- **Ask:** pick where to run it (a model on this PC, an exact tool, or the cloud) and an effort level (Private / Balanced / Best), then press Send or Ctrl+Enter. The meter shows how much text the chosen model accepts.
+- **Graphics card busy:** if another model is loaded, Omega never unloads it. You choose: **Wait, then run** (checks every 15 s), **Ask a cloud model instead**, or **Save for later**.
+- **Cloud:** every send shows the exact text that will leave your PC. Nothing is sent until you tick the box and press **Send once**. The server also needs a one-time code issued with that review, for that exact text, within 5 minutes.
+- **Answers:** **Show answer**, then **Accept**, **Discard** or **Copy**. Omega can't accept an answer that wasn't shown to you first.
+- **Keys:** Ctrl+N starts a new request, Ctrl+. stops the running task, and Esc closes dialogs.
+
+The window only listens on 127.0.0.1. It needs a secret it gets at launch, refuses requests from other sites, and runs one task at a time.

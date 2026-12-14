@@ -6,6 +6,7 @@ poll_seconds = 2
 context = 6144
 [models.gemma]
 tag = "gemma4-26b-a4b-qat:latest"
+context = 16384  # measured at 16K on this GPU (docs/BENCHMARKS.md); others stay at the default until measured
 blob = "a586dac572e6"
 vram = 14900
 ram = 6144

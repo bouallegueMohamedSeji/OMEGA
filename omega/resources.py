@@ -13,6 +13,16 @@ def api(path,body=None,timeout=2):
     with op.open(req,timeout=timeout) as response:
         return json.loads(response.read(2**21))
 
+COEXIST_MIB=2048  # small always-on models (qwen3guard, embeddings) do not count as residents; VRAM is still checked
+
+def blocking(models):
+    """Resident Ollama models large enough to compete for the GPU."""
+    return [m for m in models if m.get('size_vram',m.get('size',0))>COEXIST_MIB*2**20]
+
+def local_cap(conf,model):
+    """Largest composed local prompt in bytes: context minus output tokens and a margin, at ~3 bytes per token."""
+    return (conf['models'][model].get('context',conf['context'])-2050-256)*3
+
 def telemetry():
     data={'ram':None,'commit':None,'vram':None,'gpu_total':None,'util':None,'resident':None,'render':None}
     mem=c.create_string_buffer(64)
@@ -29,7 +39,7 @@ def telemetry():
         names=subprocess.check_output([os.path.join(os.environ['SystemRoot'],'System32','tasklist.exe'),'/FO','CSV','/NH'],timeout=4,creationflags=subprocess.CREATE_NO_WINDOW).lower()
         data['render']=any(x in names for x in (b'"blender.exe"',b'"ffmpeg.exe"'))
     except (OSError,subprocess.SubprocessError):pass
-    try:data['resident']=len(api('ps')['models'])
+    try:data['resident']=len(blocking(api('ps')['models']))
     except urllib.error.URLError as e:
         if isinstance(e.reason,ConnectionRefusedError):data['resident']=0
     except (OSError,ValueError,KeyError):pass

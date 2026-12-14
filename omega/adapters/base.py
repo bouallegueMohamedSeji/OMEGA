@@ -2,6 +2,7 @@ from omega.adapters import claude,codex,antigravity,llamacpp,ollama
 from omega.types import LOCAL,Blocked
 from omega.discovery import executable
 from omega.health import classify
+from omega.resources import local_cap
 import re
 
 MODULES={'claude':claude,'codex':codex,'agy':antigravity,'llamacpp':llamacpp,'ollama':ollama}
@@ -19,7 +20,7 @@ def build(name,spec,cfg,prompt):
     effort=cfg['modes'][spec['mode']]['effort']
     q=compose(name,spec['expect'],prompt)
     if name in LOCAL:
-        if len(q.encode())>3800:raise Blocked('local_context_budget')
+        if len(q.encode())>local_cap(cfg['resources'],spec['model']):raise Blocked('local_context_budget')
         return MODULES[name].command(exe,cfg['resources'],q,effort,spec['model'])
     return MODULES[name].command(exe,cfg['providers'][name],q,effort)
 

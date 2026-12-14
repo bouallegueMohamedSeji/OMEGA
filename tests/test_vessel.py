@@ -23,9 +23,11 @@ class Vessel(Case):
 
     def test_no_task_until_available(self):
         self.assertIn('Ready', self.send('/plan hello'))
-        self.assertIn('Shorten', self.send('/plan ' + 'a'*3800))
+        self.send('/model qwen3')  # still at the 6K default context; Gemma's 16K budget exceeds the input limit
+        self.assertIn('Shorten', self.send('/plan ' + 'a'*12000))
         with self.assertRaisesRegex(Blocked, 'local_context_budget'):
-            self.send('/enqueue ' + 'a'*3800)
+            self.send('/enqueue ' + 'a'*12000)
+        self.send('/model gemma')
         self.telemetry.return_value = dict(D, resident=1)
         self.assertIn('resident', self.send('sample'))
         self.assertIn('resident', self.v.home(42))

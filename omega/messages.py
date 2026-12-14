@@ -64,7 +64,7 @@ M = {
  'cloud_scope_conflict': ('Cloud chosen but text or mode keeps it local.', 'Fix settings', 'set_class'),
  'tool_provider_conflict': ('Built-in tools run locally; no service needed.', 'Run tool', 'resume'),
  # Attempt outcomes (controller.py, windows_jobs.py, base.py, recovery.py)
- 'local_context_budget': ('Too long for the local model (~3,800 bytes).', 'Shorten or use cloud', 'busy_card'),
+ 'local_context_budget': ('Too long for this local model.', 'Shorten or use cloud', 'busy_card'),
  'local_failure': ('The local model stopped without an answer.', 'Try again', 'resume'),
  'worker_error': ('The helper program crashed.', 'Try again', 'resume'),
  'invalid_input': ('The built-in tool could not read this text.', 'Edit request', 'edit'),
@@ -128,6 +128,7 @@ M = {
  'use_skill_name_or_source': ('Search by skill name or source.', 'Edit search', 'edit'),
  'use_short_symbol_keywords': ('Use a few short words to search code.', 'Edit search', 'edit'),
  'use_module_or_symbol': ('Search by module or function name.', 'Edit search', 'edit'),
+ 'forbidden': ('This window is no longer connected. Reopen Omega.', 'Reopen', 'details'),
  'task_id_too_short': ('Use at least four characters of the task ID.', 'Show tasks', 'details'),
 }
 

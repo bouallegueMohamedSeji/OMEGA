@@ -28,3 +28,19 @@ class Scheduling(Case):
             proc.assert_not_called()
     def test_commit(self):
         self.assertEqual('commit_headroom',resources.admission(dict(D,commit=8000),self.cfg['resources'],'gemma'))
+
+class Coexistence(Case):
+    def test_small_resident_coexists(self):
+        small={'name':'qwen3guard','size_vram':900*2**20}
+        big={'name':'other','size_vram':14*2**30}
+        self.assertEqual([big],resources.blocking([small,big]))
+    def test_local_budget_per_model(self):
+        conf=self.cfg['resources']
+        self.assertGreater(resources.local_cap(conf,'gemma'),24000)  # 16K context: any accepted input fits
+        self.assertEqual((conf['context']-2306)*3,resources.local_cap(conf,'qwen3'))
+    def test_ollama_unloads_after_answer(self):
+        from omega.adapters import ollama
+        import json
+        body=json.loads(ollama.command('x',self.cfg['resources'],'hi','high','gemma')[1])
+        self.assertEqual(0,body['keep_alive'])
+        self.assertEqual(16384,body['options']['num_ctx'])

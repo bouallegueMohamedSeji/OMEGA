@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omega</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#composer-text">Skip to request</a>
+<header class="top">
+  <h1>Omega</h1>
+  <p id="machine" class="chips" role="status" aria-live="polite">Checking this PC…</p>
+</header>
+<div class="layout">
+  <nav class="tasks" aria-labelledby="tasks-title">
+    <div class="tasks-head">
+      <h2 id="tasks-title">Tasks</h2>
+      <button id="new" type="button" title="New request (Ctrl+N)">New</button>
+    </div>
+    <ul id="board" class="board"></ul>
+  </nav>
+
+  <main class="work">
+    <section id="view" class="view" aria-labelledby="view-title">
+      <h2 id="view-title">New request</h2>
+      <div id="conversation" class="conversation" role="log" aria-live="polite" aria-relevant="additions text">
+        <p class="hint">Ask something. Omega shows where it will run before anything starts, and nothing goes to the cloud without your yes.</p>
+      </div>
+    </section>
+
+    <form id="composer" class="composer" aria-label="Request">
+      <div class="row">
+        <label for="route">Run on</label>
+        <select id="route"></select>
+        <fieldset class="modes">
+          <legend>Effort</legend>
+          <label><input type="radio" name="mode" value="private"> Private</label>
+          <label><input type="radio" name="mode" value="balanced" checked> Balanced</label>
+          <label><input type="radio" name="mode" value="best"> Best</label>
+        </fieldset>
+      </div>
+      <label for="composer-text" class="sr">Request text</label>
+      <textarea id="composer-text" rows="5" placeholder="Type your request. Ctrl+Enter sends." aria-describedby="meter"></textarea>
+      <div class="row">
+        <label class="file">Attach text file<input id="attach" type="file" accept=".txt,.md,.csv,.json,.log"></label>
+        <span id="meter" class="meter" aria-live="polite"></span>
+        <span class="grow"></span>
+        <button id="later" type="button" class="quiet">Save for later</button>
+        <button id="send" type="submit" class="primary">Send</button>
+      </div>
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+    </form>
+  </main>
+
+  <aside class="activity" aria-labelledby="activity-title">
+    <h2 id="activity-title">Activity</h2>
+    <ol id="events" class="events"></ol>
+  </aside>
+</div>
+
+<dialog id="cloud" aria-labelledby="cloud-title" aria-describedby="cloud-why">
+  <form method="dialog">
+    <h2 id="cloud-title">Send this to the cloud?</h2>
+    <p id="cloud-why">This exact text leaves your PC and goes to <strong id="cloud-dest"></strong>. Check it contains nothing private.</p>
+    <pre id="cloud-payload" class="payload" tabindex="0" aria-label="Exact text that will be sent"></pre>
+    <label class="tick"><input id="cloud-ok" type="checkbox"> All of this text is public, the usage is included in my plan, and paid overages are off.</label>
+    <div class="row end">
+      <button value="no" class="quiet">Don't send</button>
+      <button id="cloud-send" value="yes" class="primary" disabled>Send once</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

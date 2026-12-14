@@ -10,6 +10,7 @@ def parser(cfg):
     p=argparse.ArgumentParser(prog='omega',description='Omega 4.1 | independent foreground controller')
     subs=p.add_subparsers(dest='cmd')
     subs.add_parser('desk',help='Open the native Omega Review Desk')
+    subs.add_parser('web',help='Open Omega in a browser window (this PC only)')
     subs.add_parser('board',help='Show task metadata and next actions')
     subs.add_parser('proof',help='Show verification evidence without opening task content').add_argument('id')
     subs.add_parser('agents',help='Show native interfaces and measured outcomes')
@@ -175,6 +176,9 @@ def main(argv=None):
         if args.cmd=='desk':
             from omega.desk import launch
             return launch(config.ROOT,cfg,db)
+        if args.cmd=='web':
+            from omega.web import launch
+            return launch(config.ROOT,cfg)
         if args.cmd in ('shell','chat','vessel'):
             from omega.vessel import launch
             return launch(config.ROOT,cfg,db,args.preview)
