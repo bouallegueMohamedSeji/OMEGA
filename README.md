@@ -38,7 +38,10 @@ Double-click `OmegaWeb.cmd`. Omega then opens as its own window (Edge app mode, 
 - **Ask:** pick where to run it (a model on this PC, an exact tool, or the cloud) and an effort level (Private / Balanced / Best), then press Send or Ctrl+Enter. The meter shows how much text the chosen model accepts.
 - **Graphics card busy:** if another model is loaded, Omega never unloads it. You choose: **Wait, then run** (checks every 15 s), **Ask a cloud model instead**, or **Save for later**.
 - **Cloud:** every send shows the exact text that will leave your PC. Nothing is sent until you tick the box and press **Send once**. The server also needs a one-time code issued with that review, for that exact text, within 5 minutes.
-- **Answers:** **Show answer**, then **Accept**, **Discard** or **Copy**. Omega can't accept an answer that wasn't shown to you first.
+- **Auto (the default):** runs on a model on this PC when the graphics card is free. Otherwise it uses a cloud provider you already trusted this session. It never asks for new cloud consent by itself, and with **Private** it never leaves your PC.
+- **Trust for this session:** in the cloud dialog, tick "Trust Claude until I close Omega" to skip the dialog for later sends to that provider. The × on the provider's chip at the top undoes it. Texts that look like passwords or keys are still blocked.
+- **Answers:** a finished answer opens on its own, shown as formatted text, with **Accept**, **Discard** or **Copy**. Omega can't accept an answer that wasn't shown to you first. Once you accept an answer, **Ask a follow-up** sends your next question together with the previous question and answer.
+- **Run saved tasks when this PC is free:** a switch in the top bar, off by default. While the window is open, it starts saved local tasks one at a time when the graphics card frees up, checking every 15 s. It never starts cloud tasks.
 - **Keys:** Ctrl+N starts a new request, Ctrl+. stops the running task, and Esc closes dialogs.
 
 The window only listens on 127.0.0.1. It needs a secret it gets at launch, refuses requests from other sites, and runs one task at a time.

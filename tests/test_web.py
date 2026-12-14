@@ -7,7 +7,7 @@ from tests.test_scheduler import D
 from omega import web
 
 
-class Web(Case):
+class Server(Case):
     def setUp(self):
         super().setUp()
         self.enterContext(patch('omega.resources.telemetry', return_value=D))
@@ -44,6 +44,9 @@ class Web(Case):
             if not t['running']: return t
             time.sleep(.05)
         self.fail('worker did not finish')
+
+
+class Web(Server):
 
     def test_token_cookie_host_and_origin_required(self):
         self.assertEqual(403, self.call('GET', '/api/status', cookie=False)[0])
@@ -137,3 +140,112 @@ class Web(Case):
         self.assertEqual(400, self.call('POST', '/api/plan', ['not', 'an', 'object'])[0])
         self.assertEqual(400, self.call('POST', '/api/plan', {'route': 'nope', 'mode': 'balanced', 'text': 'x'})[0])
         self.assertEqual(404, self.call('GET', '/api/nothing')[0])
+
+
+class Workflow(Server):
+    """Session trust, Auto routing, auto-run and follow-ups."""
+    claude = {'route': 'claude', 'mode': 'balanced', 'text': 'name three primary colours'}
+
+    def send_ok(self, body):
+        status, res, _ = self.call('POST', '/api/send', body)
+        self.assertEqual(200, status, res)
+        return self.wait(res['id'])
+
+    def test_trust_needs_one_reviewed_send_and_still_screens(self):
+        self.worker.return_value = (0, '{"type":"result","result":"red"}', '', None)
+        self.enterContext(patch('omega.controller.base.build', return_value=(['x'], '')))
+        status, err, _ = self.call('POST', '/api/send', {**self.claude, 'trust': True, 'approved': True})
+        self.assertEqual('cloud_send_declined', err['code'])
+        self.assertEqual(set(), self.app.trusted)  # trust is never granted without a reviewed send
+        code = self.call('POST', '/api/plan', self.claude)[1]['approval']
+        self.send_ok({**self.claude, 'approved': True, 'approval': code, 'trust': True})
+        self.assertEqual({'claude'}, self.app.trusted)
+        plan = self.call('POST', '/api/plan', self.claude)[1]
+        self.assertTrue(plan['trusted'])
+        self.assertNotIn('approval', plan)
+        self.assertEqual('VERIFYING', self.send_ok({**self.claude, 'text': 'and two secondary ones'})['status'])
+        status, err, _ = self.call('POST', '/api/send', {**self.claude, 'text': 'password=hunter22 please'})
+        self.assertEqual('sensitive_input', err['code'])
+        self.assertEqual([], self.call('POST', '/api/settings', {'untrust': 'claude'})[1]['trusted'])
+        self.assertEqual('cloud_send_declined', self.call('POST', '/api/send', {**self.claude, 'text': 'again'})[1]['code'])
+        self.assertEqual(2, self.sql('SELECT count(*) FROM tasks'))
+
+    def test_auto_prefers_this_pc_then_trusted_cloud(self):
+        body = {'route': 'auto', 'mode': 'balanced', 'text': 'hello'}
+        plan = self.call('POST', '/api/plan', body)[1]
+        self.assertEqual(('gemma', False, None), (plan['route'], plan['cloud'], plan['blocked']))
+        with patch('omega.resources.telemetry', return_value=dict(D, resident=1)):
+            plan = self.call('POST', '/api/plan', body)[1]
+            self.assertEqual(('gemma', 'existing_residency'), (plan['route'], plan['blocked']['code']))
+            self.app.trusted.add('claude')
+            plan = self.call('POST', '/api/plan', body)[1]
+            self.assertEqual(('claude', True, None), (plan['route'], plan['trusted'], plan['blocked']))
+            self.assertEqual('existing_residency', self.call('POST', '/api/plan', {**body, 'mode': 'private'})[1]['blocked']['code'])
+
+    def test_autorun_starts_saved_local_tasks_only_when_free(self):
+        key = self.call('POST', '/api/send', {'route': 'gemma', 'mode': 'private', 'text': 'later please', 'enqueue': True})[1]['id']
+        self.assertIsNone(self.app.autorun_tick())  # off by default
+        self.assertTrue(self.call('POST', '/api/settings', {'autorun': True})[1]['autorun'])
+        with patch('omega.resources.telemetry', return_value=dict(D, resident=1)):
+            self.assertIsNone(self.app.autorun_tick())
+        self.assertEqual('QUEUED', self.call('GET', f'/api/task/{key}')[1]['status'])
+        self.assertEqual(key, self.app.autorun_tick())
+        self.assertEqual('VERIFYING', self.wait(key)['status'])
+        self.assertIsNone(self.app.autorun_tick())  # nothing left
+
+    def test_follow_up_carries_the_accepted_answer(self):
+        self.worker.return_value = (0, '{"type":"result","result":"forty two"}', '', None)
+        key = self.cloud('claude')
+        with patch('omega.controller.base.build', return_value=(['x'], '')):
+            self.dispatch(key, ('claude',))
+        body = {'route': 'gemma', 'mode': 'private', 'text': 'and then?', 'follow': key}
+        self.assertEqual('review_and_accept_previous_answer_first', self.call('POST', '/api/plan', body)[1]['code'])
+        self.call('GET', f'/api/task/{key}/result')
+        self.assertTrue(self.call('POST', f'/api/task/{key}/accept', {})[1]['can_follow'])
+        self.assertIsNone(self.call('POST', '/api/plan', body)[1]['blocked'])
+        self.worker.return_value = (0, 'OMEGA_FINAL: sample', '', None)
+        t = self.send_ok(body)
+        self.assertEqual('and then?', t['title'])
+        self.assertIn('Previous answer:\nforty two\nNew request:\nand then?', self.worker.call_args.args[0][-1])  # llama.cpp -p PROMPT
+
+    def test_private_answer_never_follows_to_cloud_and_local_follow_needs_review(self):
+        self.enterContext(patch('omega.controller.base.build', return_value=(['x'], '')))
+        key = self.send_ok({'route': 'gemma', 'mode': 'private', 'text': 'my private plan'})['id']
+        self.call('GET', f'/api/task/{key}/result')
+        self.call('POST', f'/api/task/{key}/accept', {})
+        self.app.trusted.add('claude')
+        follow = {'route': 'claude', 'mode': 'balanced', 'text': 'continue', 'follow': key}
+        self.assertEqual('private_follow_stays_local', self.call('POST', '/api/plan', follow)[1]['code'])
+        self.assertEqual('private_follow_stays_local', self.call('POST', '/api/send', follow)[1]['code'])
+        with patch('omega.resources.telemetry', return_value=dict(D, resident=1)):
+            plan = self.call('POST', '/api/plan', {**follow, 'route': 'auto'})[1]
+        self.assertEqual(('gemma', False), (plan['route'], plan['cloud']))  # Auto stays on this PC
+        # A Balanced local answer may go to the cloud, but only through the reviewed dialog even when trusted.
+        k2 = self.send_ok({'route': 'gemma', 'mode': 'balanced', 'text': 'ordinary'})['id']
+        self.call('GET', f'/api/task/{k2}/result')
+        self.call('POST', f'/api/task/{k2}/accept', {})
+        plan = self.call('POST', '/api/plan', {**follow, 'follow': k2})[1]
+        self.assertFalse(plan['trusted'])
+        self.assertIn('approval', plan)
+        self.assertEqual('cloud_send_declined', self.call('POST', '/api/send', {**follow, 'follow': k2})[1]['code'])
+
+    def test_lost_worker_race_keeps_local_saved_and_withdraws_cloud(self):
+        self.enterContext(patch('omega.controller.base.build', return_value=(['x'], '')))
+        from omega.types import Blocked
+        with patch.object(self.app.worker, 'start', side_effect=Blocked('worker_busy')):
+            res = self.call('POST', '/api/send', {'route': 'gemma', 'mode': 'private', 'text': 'local'})[1]
+            self.assertTrue(res['queued'])
+            code = self.call('POST', '/api/plan', self.claude)[1]['approval']
+            status, err, _ = self.call('POST', '/api/send', {**self.claude, 'approved': True, 'approval': code})
+        self.assertEqual((409, 'worker_busy'), (status, err['code']))
+        self.assertEqual(['CANCELLED', 'QUEUED'], [r[0] for r in self.db.execute('SELECT status FROM tasks ORDER BY status')])
+
+    def test_one_bad_saved_task_does_not_block_autorun(self):
+        bad = self.call('POST', '/api/send', {'route': 'gemma', 'mode': 'private', 'text': 'first', 'enqueue': True})[1]['id']
+        good = self.call('POST', '/api/send', {'route': 'gemma', 'mode': 'private', 'text': 'second', 'enqueue': True})[1]['id']
+        spec = json.loads(self.sql('SELECT policy_snapshot FROM tasks WHERE id=?', bad))
+        self.db.execute('UPDATE tasks SET policy_snapshot=? WHERE id=?', (json.dumps({**spec, 'model': 'removed'}), bad))
+        self.db.commit()
+        self.app.autorun = True
+        self.assertEqual(good, self.app.autorun_tick())
+        self.wait(good)

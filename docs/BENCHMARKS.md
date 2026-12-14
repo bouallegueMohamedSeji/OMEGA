@@ -22,7 +22,7 @@ The controller's native Claude, Codex, Antigravity, Ollama and standalone model 
 
 ## Logged run · 14 December 2026 (review fixes)
 
-Run `python -B tests/run_and_log.py`. Each run appends one line to `logs/test-runs.jsonl` with the Python and SQLite versions, a SHA-256 of the code, tests and config, and counts. After the fixes in `docs/superpowers/plans/2026-12-14-review-fixes.md`: 124 ran, 0 failures, 0 errors, 0 skipped (code hash `0fd01eda…`). After P2 (web window): 135 ran, 0 failures, 0 errors, 0 skipped (code hash `4d6b1fb9…`). Earlier counts (64, 81, 100) have no saved log. An independent rerun before the fixes gave 99 passed and 1 error, because `codex` was not on PATH.
+Run `python -B tests/run_and_log.py`. Each run appends one line to `logs/test-runs.jsonl` with the Python and SQLite versions, a SHA-256 of the code, tests and config, and counts. After the fixes in `docs/superpowers/plans/2026-12-14-review-fixes.md`: 124 ran, 0 failures, 0 errors, 0 skipped (code hash `0fd01eda…`). After P2 (web window): 135 ran (code hash `4d6b1fb9…`). After the workflow pass (Auto, trust, follow-ups, auto-run): 142 ran, 0 failures, 0 errors, 0 skipped (code hash `dff971f5…`). Earlier counts (64, 81, 100) have no saved log. An independent rerun before the fixes gave 99 passed and 1 error, because `codex` was not on PATH.
 
 Tests that need a native CLI now skip with a reason when the CLI is missing. Local-route tests fake llama.cpp and its weight instead of using this machine's installation. Temporary test roots now live in the system temp folder instead of under `state/`.
 
@@ -35,3 +35,27 @@ The earlier council ran Qwen4 twice on this host after an external GPU workload 
 ## Next benchmark
 
 When explicitly scheduled on idle hardware, use identical self-contained tasks, freeze model and engine fingerprints and record context, cache, cold or warm start, TTFT, load time, generation speed, queue time, success and peak memory. Start with five runs per candidate for exploratory comparisons. Report medians and worst observed values. More trials are necessary for reliable tail latency.
+
+## Live workflow run · 14 December 2026 (web window)
+
+These are real sends through `omega/web`, with each one reviewed and approved and a single-use approval code. They went to a temporary journal with the owner's approval, one call per provider. Prompt: "Name three primary colours. Reply in one short line." Each end-to-end time runs from plan to a saved answer awaiting review.
+
+| Provider | Model recorded | End to end | Result |
+|---|---|---|---|
+| Claude | opus | 2.1 s | VERIFYING, "Red, blue, and yellow." |
+| Codex (`~/.codex/.sandbox-bin`) | gpt-6.3-astra | 15.2 s | VERIFYING, "Red, yellow, and blue." |
+| Gemini (agy) | gemini-4-hydrogen-high | 6.1 s | VERIFYING, "Red, blue, and yellow." |
+
+Codex is slowest because the `balanced` mode asks it for reasoning effort `high` (`config/modes.toml`). Its effort was not tuned, because that would need more paid calls.
+
+Local timings, from a temporary journal:
+
+| Step | Time |
+|---|---|
+| Hardware telemetry | 502 ms (the window caches it for 5 s in the status bar) |
+| Local preflight | 438 ms |
+| Cloud preflight | 16 ms |
+| Tool queue | 8 ms |
+| Tool dispatch | 27 ms |
+
+No local model ran: a protected model was resident the whole time, and Omega never evicts it.

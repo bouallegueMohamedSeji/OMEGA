@@ -16,6 +16,16 @@ FILES={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/a
 MODES={'private':'local','balanced':'balanced','best':'deep'}  # three user-facing choices over the eight modes
 MAX_BODY=131072
 APPROVAL_SECONDS=300
+AUTORUN_SECONDS=15
+# Blocks caused by the machine as a whole: trying another local model will not help.
+MACHINE_WIDE={'existing_residency','external_renderer','gpu_busy','telemetry_missing'}
+FOLLOW='Previous question:\n{q}\nPrevious answer:\n{a}\nNew request:\n{t}'  # same shape as Vessel /follow
+
+
+def newest(text):
+    """The user's own words of a follow-up, so contexts do not nest and titles stay readable."""
+    head,sep,tail=text.partition('\nNew request:\n')
+    return tail if sep and head.startswith('Previous question:\n') else text
 
 
 def problem(code):
@@ -57,6 +67,9 @@ class App:
         self.worker=Worker(root,cfg)
         self.opened={}  # task id -> artifact hash the user fetched through this window
         self.approvals={}  # one-time code -> (draft digest, expiry); issued only with a cloud plan the page displayed
+        self.trusted=set()  # cloud providers the user trusted for this window session, from one reviewed send
+        self.autorun=False
+        self.sample=(0.0,None)  # cached telemetry for the status bar only; admission always measures afresh
 
     def db(self):
         return closing(database.connect(self.root))
@@ -64,15 +77,41 @@ class App:
     def title(self,db,task):
         try:text=checkpoints.read(self.root,task['objective_ref'],task['objective_hash'])
         except (OSError,ValueError):return '(request unreadable)'
-        line=text.strip().splitlines()[0] if text.strip() else ''
-        return line[:80]+('…' if len(line)>80 or '\n' in text.strip() else '')
+        text=newest(text).strip()
+        line=text.splitlines()[0] if text else ''
+        return line[:80]+('…' if len(line)>80 or '\n' in text else '')
 
     def draft(self,body):
         route,mode,text=body.get('route'),MODES.get(body.get('mode')),body.get('text')
         if not isinstance(text,str) or mode is None:raise Blocked('check_request_length')
         if route not in (*CLOUD,*deterministic.TOOLS,*self.cfg['resources']['models']):raise Blocked('choose_model_from_list')
         if route in deterministic.TOOLS:mode='offline'
+        if body.get('follow') is not None and route not in deterministic.TOOLS:text=self.followup(body['follow'],text,route)
         return review.Draft(route,mode,text)
+
+    def followed(self,body):
+        """Provider of the task a follow-up continues, or None when there is no follow-up."""
+        if body.get('follow') is None:return None
+        with self.db() as db:return json.loads(tasks.get(db,body['follow'])['policy_snapshot'])['provider']
+
+    def trusted_for(self,body,route):
+        # Session trust covers new text for that provider. A follow-up of anything that has not already been
+        # with this provider (a local answer, another cloud's answer) goes through the reviewed dialog instead.
+        return route in self.trusted and self.followed(body) in (None,route)
+
+    def followup(self,key,text,route):
+        if not isinstance(key,str):raise Blocked('specify_task_id')
+        with self.db() as db:
+            t=tasks.get(db,key)
+            if t['status']!='COMPLETED':raise Blocked('review_and_accept_previous_answer_first')
+            if route in CLOUD and t['mode'] in ('local','offline'):raise Blocked('private_follow_stays_local')
+            question=newest(checkpoints.read(self.root,t['objective_ref'],t['objective_hash']))
+            answer,_=review.open_checked(db,self.root,t['id'])
+        return FOLLOW.format(q=question,a=answer,t=text)
+
+    def telemetry(self):
+        if time.monotonic()-self.sample[0]>5:self.sample=(time.monotonic(),resources.telemetry())
+        return self.sample[1]
 
     # --- endpoints -----------------------------------------------------------------------------------------
     def status(self):
@@ -80,7 +119,7 @@ class App:
             providers={p['adapter']:{'installed':p['installed'],'block':p['block'],
                        'message':problem(p['block'])['message'] if p['block'] else None} for p in diagnostics.providers(db,self.cfg)}
         conf=self.cfg['resources']
-        return {'gpu':resources.telemetry(),'providers':providers,
+        return {'gpu':self.telemetry(),'providers':providers,'trusted':sorted(self.trusted),'autorun':self.autorun,
                 'models':{k:{'tag':v['tag'],'cap':resources.local_cap(conf,k)} for k,v in conf['models'].items()},
                 'tools':{t:review.LABELS[t] for t in deterministic.TOOLS},
                 'cloud':{p:review.LABELS[p] for p in CLOUD},'cloud_cap':24000,
@@ -97,20 +136,38 @@ class App:
             return rows
 
     def plan(self,body):
+        if body.get('route')=='auto':return self.auto(body)
         d=self.draft(body)
         with self.db() as db:
             try:block=d.preflight(self.root,self.cfg,db)
             except Blocked as e:block=str(e)
         cap=24000 if d.cloud or d.tool else resources.local_cap(self.cfg['resources'],d.route)
         out={'blocked':problem(block) if block else None,'destination':d.destination(self.cfg),
-             'bytes':len(d.text.encode()),'cap':cap,'cloud':d.cloud}
+             'bytes':len(d.text.encode()),'cap':cap,'cloud':d.cloud,'route':d.route,'trusted':d.cloud and self.trusted_for(body,d.route)}
         if d.cloud:
             out['payload']=base.compose(d.route,'text',d.text)
-            if not block:
+            if not block and not out['trusted']:
                 code=secrets.token_urlsafe(16)
                 self.approvals[code]=(self.digest(d),time.monotonic()+APPROVAL_SECONDS)
                 out['approval']=code
         return out
+
+    def auto(self,body):
+        """This PC first; then a cloud provider the user already trusted this session. Never asks for new consent."""
+        first=None
+        for model in self.cfg['resources']['models']:
+            p=self.plan({**body,'route':model})
+            if not p['blocked']:return {**p,'auto':True}
+            first=first or p
+            if p['blocked']['code'] in MACHINE_WIDE:break
+        if first is None:raise Blocked('choose_model_from_list')
+        if body.get('mode')!='private':
+            for name in CLOUD:
+                if self.trusted_for(body,name):
+                    try:p=self.plan({**body,'route':name})
+                    except Blocked:continue  # e.g. a private follow-up: stay on this PC
+                    if not p['blocked']:return {**p,'auto':True}
+        return {**first,'auto':True}
 
     @staticmethod
     def digest(d):
@@ -122,14 +179,26 @@ class App:
         if enqueue and (d.cloud or d.tool):raise Blocked('queue_local_requests_only')
         if self.worker.busy() and not enqueue:raise Blocked('worker_busy')
         approved=False
-        if d.cloud:
+        if d.cloud and self.trusted_for(body,d.route) and body.get('approval') is None:
+            with self.db() as db:block=d.preflight(self.root,self.cfg,db)  # secrets, quota and length still block
+            if block:raise Blocked(block)
+            approved=True
+        elif d.cloud:
             # The send must quote a single-use code from a plan of this exact draft, not only a flag the page sets.
             ticket=self.approvals.pop(body.get('approval') if isinstance(body.get('approval'),str) else '',None)
             approved=(body.get('approved') is True and ticket is not None and ticket[0]==self.digest(d)
                       and time.monotonic()<ticket[1])
+            if approved and body.get('trust') is True:self.trusted.add(d.route)
         with self.db() as db:
             key=d.queue(self.root,self.cfg,db,approved=approved)
-        if not enqueue:self.worker.start(key,(d.route,) if d.cloud else ())
+            if enqueue:return {'id':key}
+            try:self.worker.start(key,(d.route,) if d.cloud else ())
+            except Blocked:
+                # Auto-run or another window took the worker meanwhile. A local task stays saved for later;
+                # an approved cloud send is withdrawn so it can never go out later without a fresh decision.
+                if not d.cloud:return {'id':key,'queued':True}
+                tasks.cancel(db,key)
+                raise
         return {'id':key}
 
     def task(self,key):
@@ -148,6 +217,7 @@ class App:
                             db.execute('SELECT event_type,timestamp FROM events WHERE task_id=? ORDER BY sequence DESC LIMIT 20',(key,))]
             data['worker_error']=problem(self.worker.error) if self.worker.key==key and self.worker.error else None
             data['opened']=self.opened.get(key)==data['artifact_sha256'] and data['artifact_sha256'] is not None
+            data['can_follow']=t['status']=='COMPLETED' and not data['tool']
             return data
 
     def result(self,key):
@@ -156,6 +226,35 @@ class App:
             answer,digest=review.open_checked(db,self.root,key)
         self.opened[key]=digest
         return {'id':key,'output':answer,'artifact_sha256':digest}
+
+    def settings(self,body):
+        if 'autorun' in body:self.autorun=body['autorun'] is True
+        if isinstance(body.get('untrust'),str):self.trusted.discard(body['untrust'])  # trust is only ever granted by a reviewed send
+        return {'autorun':self.autorun,'trusted':sorted(self.trusted)}
+
+    def autorun_tick(self):
+        """Start the oldest saved local task once this PC admits it. Local only; cloud tasks always wait for the user."""
+        if not self.autorun or self.worker.busy():return None
+        with self.db() as db:
+            waiting=db.execute("SELECT id,policy_snapshot FROM tasks WHERE status IN ('QUEUED','WAITING_RESOURCE') ORDER BY created_at").fetchall()
+        data=None
+        for key,snapshot in waiting:
+            try:
+                spec=json.loads(snapshot)
+                if (spec['provider']!='llamacpp' or spec['tool'] or spec['included'] or spec['shared_ollama']
+                        or spec['model'] not in self.cfg['resources']['models']):continue
+                data=data or resources.telemetry()
+                if resources.admission(data,self.cfg['resources'],spec['model']) is not None:continue
+            except (ValueError,KeyError,TypeError):continue  # one unreadable task must not hold up the rest
+            try:self.worker.start(key,())
+            except Blocked:return None
+            return key
+        return None
+
+    def loop(self,stop):
+        while not stop.wait(AUTORUN_SECONDS):
+            try:self.autorun_tick()
+            except Exception:pass  # the next tick tries again; the task's own state shows any failure
 
     def act(self,key,verb):
         with self.db() as db:
@@ -218,6 +317,7 @@ def handler(app,origin_hosts):
                 if method=='GET' and path=='/api/board':return self.reply(200,app.board())
                 if method=='POST' and path=='/api/plan':return self.reply(200,app.plan(body))
                 if method=='POST' and path=='/api/send':return self.reply(200,app.send(body))
+                if method=='POST' and path=='/api/settings':return self.reply(200,app.settings(body))
                 if parts[:2]==['api','task'] and len(parts)==3 and method=='GET':return self.reply(200,app.task(parts[2]))
                 if parts[:2]==['api','task'] and len(parts)==4 and method=='GET' and parts[3]=='result':
                     return self.reply(200,app.result(parts[2]))
@@ -253,9 +353,13 @@ def open_window(url):
 
 def launch(root,cfg):
     server,app,url=serve(root,cfg)
+    stop=threading.Event()
+    threading.Thread(target=app.loop,args=(stop,),name='omega-autorun',daemon=True).start()
     open_window(url)
     print('Omega is open in a browser window. Keep this console open; press Ctrl+C here to stop Omega.')
     try:server.serve_forever(poll_interval=.5)
     except KeyboardInterrupt:pass
-    finally:server.server_close()
+    finally:
+        stop.set()
+        server.server_close()
     return 0

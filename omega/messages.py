@@ -128,6 +128,7 @@ M = {
  'use_skill_name_or_source': ('Search by skill name or source.', 'Edit search', 'edit'),
  'use_short_symbol_keywords': ('Use a few short words to search code.', 'Edit search', 'edit'),
  'use_module_or_symbol': ('Search by module or function name.', 'Edit search', 'edit'),
+ 'private_follow_stays_local': ('A follow-up to a Private answer stays on this PC.', 'Run on this PC', 'pick_route'),
  'forbidden': ('This window is no longer connected. Reopen Omega.', 'Reopen', 'details'),
  'task_id_too_short': ('Use at least four characters of the task ID.', 'Show tasks', 'details'),
 }
