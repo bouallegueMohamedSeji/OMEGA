@@ -54,3 +54,27 @@ managed([sys.executable,'-B','-c',"import subprocess,sys,time,pathlib;p=subproce
     def test_flood(self):
         r=jobs.managed([sys.executable,'-B',FIX,'flood'],'',self.root,uid(),3,lambda *x:None,lambda:None,1024)
         self.assertEqual('output_limit',r[3])
+
+
+from unittest import TestCase
+import json
+
+
+class Streaming(TestCase):
+    def test_lines_roundtrip_and_tree_dies_on_close(self):
+        import queue, sys, textwrap
+        from omega import windows_jobs as win
+        script = textwrap.dedent('''
+            import sys, subprocess, json
+            child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            print(json.dumps({"grandchild": child.pid}), flush=True)
+            for line in sys.stdin:
+                sys.stdout.write("echo " + line); sys.stdout.flush()
+        ''')
+        proc = win.spawn([sys.executable, '-I', '-c', script], cwd='.')
+        grandchild = json.loads(proc.line(timeout=20))['grandchild']
+        proc.send('café   one line\n'.encode('utf-8'))
+        self.assertEqual('echo café   one line', proc.line(timeout=20).decode('utf-8'))
+        proc.close()
+        self.assertTrue(win.exited(grandchild))  # kill-on-close took the whole tree
+        self.assertFalse(proc.alive())

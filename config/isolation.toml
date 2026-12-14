@@ -1,3 +1,14 @@
 # Inventory entries whose id contains any term as a whole word (case-insensitive) are registered as
 # 'protected': name redacted, hidden from skill search, never eligible for routing.
 deny = ["bugtrace", "bugtraceai", "red-team", "redteam", "recon", "pentest", "exploit", "exploits", "malware", "c2", "offensive"]
+
+[paths]
+# Agents in omega code may never read, edit or run anything here, in any mode. "~" is your home folder.
+# Any path containing a word from `deny` above
+# (for example a "bugtrace" or "red-team" folder) is also refused.
+# Omega's own config/, state/ and artifacts/ are always added.
+deny = ["~/.ssh", "~/.gnupg", "~/.aws", "~/.azure", "~/.kube", "~/.docker", "~/.git-credentials", "~/.npmrc",
+        "~/.claude/.credentials.json", "~/.codex/auth.json", "~/.gemini/oauth_creds.json", "~/.config/gh",
+        "~/.ollama/id_ed25519", "~/AppData/Local/Google/Chrome/User Data", "~/AppData/Local/BraveSoftware",
+        "~/AppData/Local/Microsoft/Edge/User Data", "~/AppData/Roaming/Mozilla/Firefox/Profiles",
+        "~/AppData/Roaming/Microsoft/Credentials", "~/AppData/Local/Microsoft/Credentials"]

@@ -13,6 +13,15 @@ if __name__=='__main__' and sys.argv[1:]==['--gate']:
                            creationflags=subprocess.CREATE_NO_WINDOW)
     child.communicate(body.encode('utf-8'))
     sys.exit(child.returncode if 0<=child.returncode<126 else 125)
+if __name__=='__main__' and sys.argv[1:]==['--gate-stream']:
+    # Header line read byte by byte, so the rest of stdin stays unread for the child, which inherits it.
+    header=bytearray()
+    while (b:=os.read(0,1)) and b!=b'\n':header+=b
+    if not header: sys.exit(125)
+    args=json.loads(header)
+    # Explicit handles: with close_fds the child would otherwise not inherit the gate's pipes.
+    child=subprocess.Popen(args,stdin=sys.stdin,stdout=sys.stdout,stderr=sys.stderr,creationflags=subprocess.CREATE_NO_WINDOW)
+    sys.exit(min(max(child.wait(),0),125))
 
 from omega.types import Blocked
 
@@ -150,3 +159,77 @@ def managed(args,body,cwd,attempt,timeout,register,monitor,limit=2097152,grace=3
                     p.wait(timeout=3)
             for stream in (p.stdin,p.stdout,p.stderr):
                 if stream and not stream.closed:stream.close()
+
+
+class Proc:
+    """A long-lived child in a kill-on-close job: write lines in, read complete lines out."""
+    def __init__(self,popen,job,tail=65536):
+        self.p,self.job,self.tail=popen,job,tail
+        self.err=bytearray()
+        self.out=__import__('queue').Queue()
+        threading.Thread(target=self._read,daemon=True).start()
+        threading.Thread(target=self._drain,daemon=True).start()
+
+    def _read(self):
+        buf=b''
+        try:
+            while chunk:=self.p.stdout.read1(65536):
+                buf+=chunk
+                *lines,buf=buf.split(b'\n')  # LF only: U+2028 inside JSON strings must not split a frame
+                for line in lines:self.out.put(line.rstrip(b'\r'))
+        except (ValueError,OSError):pass
+        if buf:self.out.put(buf)
+        self.out.put(None)
+
+    def _drain(self):
+        try:
+            while chunk:=self.p.stderr.read1(65536):
+                self.err+=chunk
+                del self.err[:-self.tail]  # bounded, and never logged
+        except (ValueError,OSError):pass
+
+    def send(self,data):
+        try:
+            self.p.stdin.write(data)
+            self.p.stdin.flush()
+        except (OSError,ValueError):raise Blocked('engine_exited') from None
+
+    def line(self,timeout=None):
+        """Next stdout line as bytes; None at end of stream; raises queue.Empty on timeout."""
+        return self.out.get(timeout=timeout)
+
+    def alive(self):
+        return self.p.poll() is None
+
+    def close(self):
+        """Closing the job kills the whole process tree."""
+        if self.job:
+            k.TerminateJobObject(self.job,1)
+            k.CloseHandle(self.job)
+            self.job=None
+        for stream in (self.p.stdin,self.p.stdout,self.p.stderr):
+            try:stream.close()
+            except (OSError,ValueError):pass
+        try:self.p.wait(timeout=5)
+        except subprocess.TimeoutExpired:self.p.kill()
+
+
+def spawn(args,cwd,env=None):
+    """Start args (a real executable, list form, no shell) inside a kill-on-close job, streaming stdio."""
+    job=HANDLE(k.CreateJobObjectW(None,None))
+    if not job:raise Blocked('job_unavailable')
+    p=None
+    try:
+        settings=Extended()
+        settings.basic.flags=0x2000
+        if not k.SetInformationJobObject(job,9,c.byref(settings),c.sizeof(settings)):raise Blocked('containment_unavailable')
+        p=subprocess.Popen([sys.executable,'-I','-B',str(Path(__file__).resolve()),'--gate-stream'],cwd=cwd,
+            env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,creationflags=subprocess.CREATE_NO_WINDOW)
+        if not k.AssignProcessToJobObject(job,HANDLE(int(p._handle))):raise Blocked('job_assignment_failed')
+        p.stdin.write(json.dumps(args).encode()+b'\n')
+        p.stdin.flush()
+        return Proc(p,job)
+    except BaseException:
+        k.CloseHandle(job)
+        if p and p.poll() is None:p.kill()
+        raise

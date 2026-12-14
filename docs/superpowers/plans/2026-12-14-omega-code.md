@@ -276,7 +276,41 @@ Rules are `{action, pattern, decision}`. The last match wins, deny beats allow, 
 | `[paths] deny` in isolation config | The name-pattern isolation does not cover file access | Task 3 |
 | 150% DPI check of the web window and Desk | Still unverified | Task 8 |
 
-## Decisions needed from the owner before Phase 1
+## Status (14 December 2026)
+
+The owner's decisions were default mode `ask`, a new `auto` mode, automatic engine choice on, bare `omega` opening `omega code`, and spike and acceptance calls approved. Protected folders are the isolation deny words plus `[paths] deny` (credentials folders).
+
+The following are built and tested with fakes (18 tests):
+- Phase 0, with findings in `docs/CODE_PROTOCOLS.md`.
+- Tasks 1 to 7. Task 2's engines live in one module, `omega/code/engines.py`.
+
+Real runs so far:
+- agy, auto mode: write and `git status`, 7.6 s, undo verified.
+- Claude spike: approval round-trip verified.
+- The Codex spike hit its quota.
+
+Changes from the plan:
+- No `--bare` (it loses the login).
+- agy edits cannot be gated. They are warned about and flagged, and `/undo` reverts them.
+- Codex needs the full CLI to run commands.
+- The trust table moved to migration 003. 002 was already applied to the live journal.
+- The terminal uses Vessel's private prompt_toolkit when present, otherwise plain input. Nothing was installed.
+
+Independent review, same day:
+- Four blockers were fixed, each with a regression test:
+  - auto-mode command smuggling;
+  - agents rewriting `.omega`, `.git` or engine start-up files;
+  - protected paths re-spelled through `~`, `%VAR%`, 8.3 names or UNC paths;
+  - Ctrl+C leaving the stream out of step.
+- Eleven should-fixes are also done, including rule injection, line-safe undo of only the turn's own files, the loop guard on full input, and auth versus quota health.
+- 168 tests pass.
+- The full Codex CLI was installed with the owner's OK.
+
+Open:
+- Task 8 acceptance on Claude and Codex once their quotas reset. Codex was still `QUOTA_EXHAUSTED` on the retry, and Omega recorded it correctly.
+- Turning off the user's global MCP servers per Codex thread.
+
+## Decisions needed from the owner before Phase 1 (answered)
 1. **Which folders must agents never touch?** In particular, the exact path of the cybersecurity environment, for `[paths] deny`.
 2. **Default mode for new folders:** `ask` (recommended; behaves like Claude Code's default) or `edit`.
 3. **About 6 real calls for the Task 0 spike, and about 9 for Task 8 acceptance,** using included plan usage.

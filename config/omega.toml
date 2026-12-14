@@ -8,3 +8,14 @@ max_workers = 1
 delegation_depth = 0
 output_bytes = 2097152
 cancel_grace_seconds = 3
+
+[code]
+# omega code: the terminal agent. Modes: read | ask | auto | edit | full (see docs/OMEGA_CODE.md).
+default_mode = "ask"
+engine = "auto"
+# Auto tries these in order, skipping any whose quota or login is blocked.
+order = ["claude", "agy", "codex"]
+turn_seconds = 1800
+max_turns = 60
+# The same tool call this many times in a row stops the turn.
+repeat_limit = 3

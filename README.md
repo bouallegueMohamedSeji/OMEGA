@@ -10,7 +10,24 @@ cd "$HOME\Omega"
 .\omega.ps1 run "Give me a short outline of a story" --mode offline --dry-run
 ```
 
-From any directory or general agent with terminal access, use `& "$HOME\Omega\omega.cmd" status --json`. Both launchers use C:\Python315\python.exe in isolated mode. Agents should run a fresh command for each operation. An interactive terminal opens Vessel by default. There is no daemon.
+From any directory or general agent with terminal access, use `& "$HOME\Omega\omega.cmd" status --json`. Both launchers use C:\Python315\python.exe in isolated mode. Agents should run a fresh command for each operation. An interactive terminal opens `omega code` by default; Vessel is `omega shell`. There is no daemon.
+
+## omega code: an agent for the folder you are in
+
+```powershell
+cd C:\path\to\your\project
+& "$HOME\Omega\omega.cmd"                      # or: omega.cmd code "fix the failing test" --mode auto
+```
+
+Omega drives the agent you already have: Claude Code, Codex, or Gemini (agy). You get one terminal, one set of permissions and one undo, whichever agent does the work. On first use in a folder it asks whether to trust that folder. Answers stream in, and every edit or command the agent wants appears as a one-key question: **y** yes, **a** always here, **n** no, **N** never here.
+
+- `/mode`: **ask** (the default) asks before every edit and command. **auto** lets edits inside the folder and routine commands (tests, builds, git status/diff) run, and still asks about anything risky. Other modes are read, edit and full.
+- `/undo` puts every file back as it was before the last turn, including edits made by shell commands. This needs a git repository.
+- `/engine`: **auto** (the default) uses the first agent that is signed in and has quota. When one runs out mid-session, the next message goes to the next agent, with a handoff of what happened so far.
+- Protected folders (`config/isolation.toml`, which includes anything named like the cybersecurity environments) are refused in every mode, including full.
+- `/diff`, `/sessions`, `/resume ID`, `/new`. Ctrl+C stops a turn.
+
+`OmegaCode.cmd` opens it in a window. The protocol details and safety model are in [docs/CODE_PROTOCOLS.md](docs/CODE_PROTOCOLS.md).
 
 ## Review Desk
 

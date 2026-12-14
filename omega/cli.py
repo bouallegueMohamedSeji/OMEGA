@@ -16,6 +16,11 @@ def parser(cfg):
     subs.add_parser('agents',help='Show native interfaces and measured outcomes')
     s=subs.add_parser('map',help='Find Omega modules and symbols without loading their code')
     s.add_argument('query',nargs='?',default='')
+    s=subs.add_parser('code',help='Work on this folder with an agent (Claude Code, Codex or Gemini)')
+    s.add_argument('prompt',nargs='?',help='First message')
+    s.add_argument('--engine',choices=('auto','claude','codex','agy'))
+    s.add_argument('--mode',choices=('read','ask','auto','edit','full'))
+    s.add_argument('--cwd',help='Folder to work in (default: the current folder)')
     s=subs.add_parser('shell',aliases=['vessel','chat'],help='Open the interactive Vessel console')
     s.add_argument('--preview',action='store_true',help='Show the landing page and exit')
     for cmd in ('status','doctor','providers','gpu','tasks','queue','inventory','models','skills','capabilities','backup'):
@@ -170,7 +175,7 @@ def main(argv=None):
         argv=list(sys.argv[1:] if argv is None else argv)
         raw=argv in (['status','--json'],['--json'])
         if raw:argv=['status']
-        if not argv and sys.stdin.isatty() and sys.stdout.isatty():argv=['shell']
+        if not argv and sys.stdin.isatty() and sys.stdout.isatty():argv=['code']
         args=parser(cfg).parse_args(argv)
         db=connect()
         if args.cmd=='desk':
@@ -179,6 +184,9 @@ def main(argv=None):
         if args.cmd=='web':
             from omega.web import launch
             return launch(config.ROOT,cfg)
+        if args.cmd=='code':
+            from omega.code.tui import launch
+            return launch(config.ROOT,cfg,db,args.cwd,args.engine,args.mode,args.prompt)
         if args.cmd in ('shell','chat','vessel'):
             from omega.vessel import launch
             return launch(config.ROOT,cfg,db,args.preview)

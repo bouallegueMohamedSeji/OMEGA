@@ -130,6 +130,15 @@ M = {
  'use_module_or_symbol': ('Search by module or function name.', 'Edit search', 'edit'),
  'private_follow_stays_local': ('A follow-up to a Private answer stays on this PC.', 'Run on this PC', 'pick_route'),
  'forbidden': ('This window is no longer connected. Reopen Omega.', 'Reopen', 'details'),
+ # omega code (code/)
+ 'no_engine_available': ('No agent is ready. Sign in to Claude, Codex or agy.', 'Pick an engine', 'details'),
+ 'folder_not_trusted': ('This folder is not trusted yet.', 'Trust it', 'details'),
+ 'protected_folder': ('This folder is protected. Omega code will not work here.', 'Pick another folder', 'details'),
+ 'nothing_to_undo': ('Nothing to undo. Undo needs a git repository.', 'Show changes', 'details'),
+ 'unknown_engine': ('Engines: auto, claude, codex, agy.', 'Pick an engine', 'details'),
+ 'engine_exited': ('The agent closed. Send your message again.', 'Retry', 'details'),
+ 'stale_approval': ('That question was already answered.', 'Continue', 'details'),
+ 'interactive_terminal_required': ('omega code needs a terminal window.', 'Open OmegaCode', 'details'),
  'task_id_too_short': ('Use at least four characters of the task ID.', 'Show tasks', 'details'),
 }
 
