@@ -47,6 +47,7 @@ class Approval:
     paths: tuple = ()
     command: str = ''
     tool: str = ''
+    preview: str = ''  # the proposed change as a short diff, when the engine says what it will write
     data: dict = field(default_factory=dict, compare=False)  # engine-private, never shown or logged
 
 

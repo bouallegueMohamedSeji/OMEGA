@@ -4,7 +4,7 @@ Each turn snapshots the whole repository working tree (tracked and untracked, .g
 and after, through a throwaway index. Undo touches only files the turn changed and that nobody changed
 since, so your own later edits are never thrown away. Shell-command edits are covered too.
 """
-import os, shutil, subprocess, tempfile
+import os, re, shutil, subprocess, tempfile
 from pathlib import Path
 
 REF = 'refs/omega/turns/'
@@ -96,6 +96,14 @@ def undo(cwd, before, after):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     return restore, kept
+
+
+def shortstat(cwd, before, after):
+    """(files, added, removed) changed between two snapshots."""
+    root = repo(cwd)
+    text = git(root, 'diff', '--shortstat', before + '^{tree}', after + '^{tree}')
+    num = lambda pattern: int(m.group(1)) if (m := re.search(pattern, text)) else 0
+    return num(r'(\d+) files? changed'), num(r'(\d+) insertion'), num(r'(\d+) deletion')
 
 
 def diffstat(cwd, ref):

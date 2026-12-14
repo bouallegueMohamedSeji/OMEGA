@@ -312,3 +312,94 @@ class ReviewFixes(Harness):
         for bad in ('', '%', 'ab', 'a_b%'):
             with self.assertRaises(Blocked):
                 c.resume(bad)
+
+
+class Improvements(Harness):
+    def screen(self, c, answer='y'):
+        from omega.code.tui import Screen
+        printed = []
+        return Screen(c, out=lambda *a, **k: printed.append(''.join(map(str, a))), ask=lambda p, allowed: answer), printed
+
+    def test_approval_shows_the_proposed_edit(self):
+        script = claude_write(str(self.work / 'a.py'))
+        script[3]['request'].update(tool_name='Edit', input={'file_path': str(self.work / 'a.py'), 'old_string': 'x = 1', 'new_string': 'x = 2'})
+        c = self.conductor([script])
+        screen, printed = self.screen(c)
+        screen.handle('change x')
+        text = '\n'.join(printed)
+        self.assertIn('-x = 1', text)
+        self.assertIn('+x = 2', text)
+
+    def test_codex_approval_carries_the_item_diff_and_mcp_is_off(self):
+        start = [{'id': 1, 'result': {}}, {'id': 2, 'result': {'thread': {'id': 'thr'}}}, {'id': 3, 'result': {'turn': {'id': 't'}}}]
+        item = {'type': 'fileChange', 'id': 'i1', 'changes': [{'path': str(self.work / 'b.py'), 'kind': {'type': 'add'}, 'diff': '+print(1)'}]}
+        codex = start + [{'method': 'item/started', 'params': {'item': item}},
+                         {'id': 'r1', 'method': 'item/fileChange/requestApproval', 'params': {'itemId': 'i1'}},
+                         lambda sent: any(s.get('id') == 'r1' and 'result' in s for s in sent),
+                         {'method': 'turn/completed', 'params': {'turn': {'status': 'completed'}}}]
+        seen = []
+        self.drive(self.conductor([codex], engine='codex'), 'add b.py', choose=lambda ev: seen.append(ev) or 'once')
+        self.assertEqual('+print(1)', seen[0].preview)
+        self.assertEqual((str(self.work / 'b.py'),), seen[0].paths)
+        config = [s for s in self.procs[0].sent if s.get('method') == 'thread/start'][0]['params']['config']
+        self.assertEqual({'plugins': False, 'apps': False}, config['features'])
+
+    def test_claude_ignores_outside_mcp_servers(self):
+        c = self.conductor([claude_write(str(self.work / 'a.txt'))])
+        self.drive(c, 'x')
+        self.assertIn('--strict-mcp-config', self.procs[0].args)
+
+    def test_markdown_renders_per_line(self):
+        from omega.code.tui import Markdown, BOLD, CYAN
+        lines = []
+        md = Markdown(lines.append)
+        md.feed('# Title\n- item with `code`\n```py\nx = 1\n```\nsee [a.py](file:///C:/p/a.py) and **this**')
+        md.flush()
+        self.assertEqual(BOLD + 'Title', lines[0][:len(BOLD) + 5])
+        self.assertIn('• item with ' + CYAN + 'code', lines[1])
+        self.assertIn('x = 1', lines[3])
+        self.assertTrue(md.fence is False)
+        self.assertIn('see a.py and ' + BOLD + 'this', lines[-1])
+
+    def test_footer_counts_changed_files(self):
+        import subprocess
+        subprocess.run(['git', 'init', '-q'], cwd=self.work, check=True)
+        script = claude_write(str(self.work / 'a.txt'))
+        script.insert(5, lambda sent: (self.work / 'a.txt').write_text('one\ntwo\n') or True)
+        c = self.conductor([script])
+        screen, printed = self.screen(c)
+        screen.handle('write a.txt')
+        self.assertEqual((1, 2, 0), c.summary['files'])
+        self.assertTrue(any('1 file changed' in line for line in printed))
+
+    def test_bang_runs_and_shares_output_next_turn(self):
+        c = self.conductor([claude_write(str(self.work / 'a.txt'))])
+        screen, printed = self.screen(c)
+        screen.handle('!Write-Output omega-bang-check')
+        self.assertTrue(any('omega-bang-check' in line for line in printed))
+        self.drive(c, 'what did I run?')
+        user = [s for s in self.procs[0].sent if s.get('type') == 'user'][0]['message']['content']
+        self.assertIn('omega-bang-check', user)
+        self.assertEqual([], c.notes)
+
+    def test_shift_tab_cycles_and_slash_completes(self):
+        from omega.code.tui import completions
+        c = self.conductor([[]])
+        screen, _ = self.screen(c)
+        seen = []
+        for _ in range(4):
+            screen.cycle()
+            seen.append(c.mode)
+        self.assertEqual(['auto', 'edit', 'read', 'ask'], seen)
+        self.assertEqual(['/undo'], completions('/un'))
+        self.assertEqual(['auto'], completions('/mode au'))
+        self.assertEqual([], completions('hello'))
+
+    def test_continue_resumes_the_latest_session(self):
+        c = self.conductor([claude_write(str(self.work / 'a.txt')), []])
+        self.drive(c, 'first')
+        sid = c.id
+        c.new()
+        self.assertEqual(sid, c.latest())
+        from omega import cli
+        self.assertTrue(cli.parser(self.cfg).parse_args(['code', '-c']).resume)

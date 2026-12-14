@@ -21,6 +21,7 @@ def parser(cfg):
     s.add_argument('--engine',choices=('auto','claude','codex','agy'))
     s.add_argument('--mode',choices=('read','ask','auto','edit','full'))
     s.add_argument('--cwd',help='Folder to work in (default: the current folder)')
+    s.add_argument('-c','--continue',dest='resume',action='store_true',help='Continue the latest session in this folder')
     s=subs.add_parser('shell',aliases=['vessel','chat'],help='Open the interactive Vessel console')
     s.add_argument('--preview',action='store_true',help='Show the landing page and exit')
     for cmd in ('status','doctor','providers','gpu','tasks','queue','inventory','models','skills','capabilities','backup'):
@@ -186,7 +187,7 @@ def main(argv=None):
             return launch(config.ROOT,cfg)
         if args.cmd=='code':
             from omega.code.tui import launch
-            return launch(config.ROOT,cfg,db,args.cwd,args.engine,args.mode,args.prompt)
+            return launch(config.ROOT,cfg,db,args.cwd,args.engine,args.mode,args.prompt,args.resume)
         if args.cmd in ('shell','chat','vessel'):
             from omega.vessel import launch
             return launch(config.ROOT,cfg,db,args.preview)

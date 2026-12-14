@@ -25,7 +25,11 @@ Omega drives the agent you already have: Claude Code, Codex, or Gemini (agy). Yo
 - `/undo` puts every file back as it was before the last turn, including edits made by shell commands. This needs a git repository.
 - `/engine`: **auto** (the default) uses the first agent that is signed in and has quota. When one runs out mid-session, the next message goes to the next agent, with a handoff of what happened so far.
 - Protected folders (`config/isolation.toml`, which includes anything named like the cybersecurity environments) are refused in every mode, including full.
-- `/diff`, `/sessions`, `/resume ID`, `/new`. Ctrl+C stops a turn.
+- Every question shows the actual change, as a coloured diff, before you answer. After each turn a footer shows the time, the files changed (+/−), tokens and cost.
+- **Shift+Tab** switches mode (ask → auto → edit → read). Tab completes commands, and the bottom bar shows the agent, the mode and how much of its quota window is used.
+- `!command` runs a command yourself, and the agent sees its output on your next message. `omega code -c` continues the latest session in the folder.
+- Agents run without the MCP tools from your global Claude and Codex configs, so only their own built-in tools are used.
+- `/diff`, `/sessions`, `/resume [ID]`, `/new`. Ctrl+C stops a turn.
 
 `OmegaCode.cmd` opens it in a window. The protocol details and safety model are in [docs/CODE_PROTOCOLS.md](docs/CODE_PROTOCOLS.md).
 

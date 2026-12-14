@@ -3,7 +3,7 @@
 Claude: stream-json with host permission prompts. Codex: app-server JSON-RPC. Gemini: agy ACP.
 Frame shapes were captured from real runs on 14 Dec 2026 (docs/CODE_PROTOCOLS.md).
 """
-import json, os, queue, re, shutil, time
+import difflib, json, os, queue, re, shutil, time, tomllib
 from pathlib import Path
 from omega import windows_jobs as win
 from omega.health import classify
@@ -24,6 +24,17 @@ def executable(name):
         return None
     path = shutil.which(name)
     return path if path and path.lower().endswith('.exe') else None
+
+
+def clip(text, lines=40):
+    rows = text.splitlines()
+    return '\n'.join(rows[:lines] + ([f'… {len(rows) - lines} more lines'] if len(rows) > lines else []))
+
+
+def unified(old, new):
+    """A compact diff body: changed lines with one line of context, no file headers."""
+    rows = difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm='', n=1)
+    return '\n'.join(r for r in rows if not r.startswith(('---', '+++')))
 
 
 def tail(text, lines=40, chars=4000):
@@ -110,6 +121,13 @@ CLAUDE_KINDS = {'Read': 'read', 'Glob': 'search', 'Grep': 'search', 'LS': 'searc
                 'WebFetch': 'fetch', 'WebSearch': 'fetch', 'TodoWrite': 'think'}
 
 
+def claude_preview(tool, inp):
+    if tool == 'Write' and isinstance(inp.get('content'), str):
+        return clip('\n'.join('+' + line for line in inp['content'].splitlines()))
+    edits = inp.get('edits') if tool == 'MultiEdit' else [inp] if tool == 'Edit' else []
+    return clip('\n'.join(unified(str(e.get('old_string', '')), str(e.get('new_string', ''))) for e in edits or [] if isinstance(e, dict)))
+
+
 def claude_paths(inp):
     return tuple(str(inp[k]) for k in ('file_path', 'path', 'notebook_path') if isinstance(inp.get(k), str))
 
@@ -124,7 +142,8 @@ class Claude(Engine):
     def args(self):
         args = [self.exe, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
                 '--include-partial-messages', '--permission-prompts', 'host', '--permission-prompt-tool', 'stdio',
-                '--permission-mode', 'plan' if self.mode == 'read' else 'manual', '--max-turns', str(self.max_turns)]
+                '--permission-mode', 'plan' if self.mode == 'read' else 'manual', '--max-turns', str(self.max_turns),
+                '--strict-mcp-config']  # no MCP servers from the user's or the project's config
         if self.deny_rules:
             args += ['--settings', json.dumps({'permissions': {'deny': self.deny_rules}})]
         if self.resume:
@@ -176,7 +195,7 @@ class Claude(Engine):
                 self.pending[o['request_id']] = inp
                 tool = r.get('tool_name', '')
                 yield Approval(o['request_id'], CLAUDE_KINDS.get(tool, 'other'), r.get('description') or tool,
-                               claude_paths(inp), str(inp.get('command', '')), tool)
+                               claude_paths(inp), str(inp.get('command', '')), tool, claude_preview(tool, inp))
             elif t == 'rate_limit_event':
                 info = o.get('rate_limit_info', {})
                 if isinstance(info.get('utilization'), (int, float)):
@@ -244,6 +263,18 @@ CODEX_CHOICE = {'once': 'accept', 'always': 'acceptForSession', 'reject': 'decli
 CODEX_ERRORS = {'usageLimitExceeded': 'QUOTA_EXHAUSTED', 'unauthorized': 'AUTH_REQUIRED'}
 
 
+def codex_isolation():
+    """Thread config that switches off the user's MCP servers, plugins and ChatGPT apps for this thread only.
+
+    Verified 14 Dec 2026 with mcpServerStatus/list: with these overrides no MCP server is live."""
+    home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
+    try:
+        servers = tomllib.loads((home / 'config.toml').read_text(encoding='utf-8')).get('mcp_servers') or {}
+    except (OSError, ValueError):
+        servers = {}
+    return {'features': {'plugins': False, 'apps': False}, 'mcp_servers': {name: {'enabled': False} for name in servers}}
+
+
 def codex_paths(item):
     return tuple(str(c.get('path')) for c in item.get('changes') or [] if isinstance(c, dict) and c.get('path'))
 
@@ -259,7 +290,8 @@ class Codex(Rpc):
         if self.resume:
             result = self.call('thread/resume', {'threadId': self.resume})
         else:
-            result = self.call('thread/start', {'cwd': self.cwd, 'approvalPolicy': 'untrusted', 'sandbox': sandbox})
+            result = self.call('thread/start', {'cwd': self.cwd, 'approvalPolicy': 'untrusted', 'sandbox': sandbox,
+                                                'config': codex_isolation()})
         self.session = result['thread']['id']
         self.turn_id = None
         self.stop_asked = False
@@ -289,7 +321,8 @@ class Codex(Rpc):
                 yield Thought(p.get('delta', ''))
             elif m == 'item/started' and item.get('type') in CODEX_ITEMS:
                 title = item.get('command') or (item.get('server', '') + ':' + item.get('tool', '')) or item['type']
-                self.items[item.get('id')] = codex_paths(item)
+                diffs = '\n'.join(str(c.get('diff') or '') for c in item.get('changes') or [] if isinstance(c, dict))
+                self.items[item.get('id')] = (codex_paths(item), clip(diffs))
                 yield ToolCall(item.get('id', ''), CODEX_ITEMS[item['type']], str(title)[:200], codex_paths(item),
                                str(item.get('command') or ''), json.dumps(item, sort_keys=True, default=str))
             elif m == 'item/completed':
@@ -301,11 +334,12 @@ class Codex(Rpc):
             elif m.endswith('/requestApproval') and 'id' in o:
                 kind = 'execute' if 'commandExecution' in m else 'edit' if 'fileChange' in m else 'other'
                 self.pending[str(o['id'])] = o['id']
-                paths = tuple(str(x) for x in p.get('paths') or ()) + self.items.get(p.get('itemId'), ())
+                known, preview = self.items.get(p.get('itemId'), ((), ''))
+                paths = tuple(str(x) for x in p.get('paths') or ()) + known
                 if p.get('grantRoot'):
                     paths += (str(p['grantRoot']),)  # a request to write anywhere under this folder from now on
                 yield Approval(str(o['id']), kind, str(p.get('command') or p.get('reason') or kind)[:200],
-                               tuple(dict.fromkeys(paths)), str(p.get('command') or ''), kind)
+                               tuple(dict.fromkeys(paths)), str(p.get('command') or ''), kind, preview)
             elif m == 'thread/tokenUsage/updated':
                 u = (p.get('tokenUsage') or {}).get('last') or {}
                 yield Usage(int(u.get('inputTokens') or 0), int(u.get('outputTokens') or 0))
@@ -425,8 +459,10 @@ class Acp(Rpc):
                 call = p.get('toolCall') or {}
                 options = {x.get('kind'): x.get('optionId') for x in p.get('options') or []}
                 self.pending[str(o['id'])] = (o['id'], options)
+                diffs = [unified(c.get('oldText') or '', c.get('newText') or '') for c in call.get('content') or []
+                         if isinstance(c, dict) and c.get('type') == 'diff']
                 yield Approval(str(o['id']), acp_kind(call), str(call.get('title') or call.get('name') or '')[:200],
-                               acp_paths(call), acp_command(call), str(call.get('name') or ''))
+                               acp_paths(call), acp_command(call), str(call.get('name') or ''), clip('\n'.join(diffs)))
 
     def answer(self, approval_id, choice):
         rid, options = self.pending.pop(approval_id, (approval_id, {}))

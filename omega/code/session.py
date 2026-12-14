@@ -3,7 +3,7 @@
 The UI iterates `run(text)`. When it receives an `Approval`, it must call `reply()` before asking for the next
 event. Everything else is display-only.
 """
-import os, re
+import os, re, subprocess, time
 from datetime import datetime
 from pathlib import Path
 from omega import checkpoints, health
@@ -54,6 +54,8 @@ class Conductor:
         self.carry = ''  # handoff text for the next engine
         self.quota = {}
         self.pending = None
+        self.notes = []  # output of the user's own ! commands, shared with the agent on the next turn
+        self.summary = None  # the last turn: seconds, tokens, cost, (files, added, removed)
 
     # ------------------------------------------------------------ folder trust
     def key(self):
@@ -157,10 +159,14 @@ class Conductor:
         with tx(self.db):
             self.db.execute('INSERT INTO code_turns(id,session_id,seq,engine,status,checkpoint,started_at,prompt_ref,prompt_hash) '
                             'VALUES(?,?,?,?,?,?,?,?,?)', (turn, self.id, self.seq, engine.name, 'running', before, now(), prompt_ref, prompt_hash))
+        if self.notes:
+            text = 'Commands I ran myself in this folder since your last turn:\n' + '\n\n'.join(self.notes) + '\n\n' + text
+            self.notes = []
         if self.carry:
             text = ('Context from the previous engine in this session (Omega handoff):\n' + self.carry +
                     '\n\nContinue with the user request:\n' + text)
             self.carry = ''
+        started = time.monotonic()
         answer, counts, usage = [], dict(tool_calls=0, approvals=0, denials=0), Usage()
         approved, calls, last, repeats = set(), {}, None, 0
         end = TurnEnd('failed', 'no_end')
@@ -225,6 +231,12 @@ class Conductor:
             self.pending = None
             after = self.snap(f'{self.id[:8]}-{self.seq}-after') if before else None
             self.refs.append((before, after))
+            try:
+                files = checkpoint.shortstat(self.cwd, before, after) if before and after else None
+            except OSError:
+                files = None
+            self.summary = dict(seconds=time.monotonic() - started, input=usage.input, output=usage.output,
+                                cost=usage.cost_usd, files=files, engine=engine.name)
             self.finish(turn, engine, end, ''.join(answer), counts, usage)
 
     @staticmethod
@@ -310,6 +322,25 @@ class Conductor:
         return [dict(id=r[0], engine=r[1], mode=r[2], updated=r[3], turns=r[4]) for r in self.db.execute(
             'SELECT s.id,s.engine,s.mode,s.updated_at,(SELECT count(*) FROM code_turns t WHERE t.session_id=s.id) '
             'FROM code_sessions s WHERE folder=? ORDER BY updated_at DESC LIMIT ?', (self.key(), limit))]
+
+    def shell(self, command, seconds=120):
+        """Run the user's own command in this folder (PowerShell); its output goes to the agent next turn."""
+        exe = 'pwsh' if __import__('shutil').which('pwsh') else 'powershell'
+        try:
+            r = subprocess.run([exe, '-NoProfile', '-NonInteractive', '-Command', command], cwd=self.cwd, capture_output=True,
+                               timeout=seconds, creationflags=subprocess.CREATE_NO_WINDOW)
+            code, out = r.returncode, (r.stdout + r.stderr).decode('utf-8', 'replace')
+        except subprocess.TimeoutExpired as exc:
+            code, out = 'timeout', ((exc.stdout or b'') + (exc.stderr or b'')).decode('utf-8', 'replace')
+        out = out.strip()
+        self.notes.append(f'$ {command}\n(exit {code})\n{out[-4000:]}')
+        return code, out
+
+    def latest(self):
+        found = self.sessions(1)
+        if not found:
+            raise Blocked('task_missing_or_ambiguous')
+        return found[0]['id']
 
     def new(self):
         self.close()
