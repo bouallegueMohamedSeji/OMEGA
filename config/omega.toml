@@ -1,0 +1,10 @@
+version = 1
+default_mode = "balanced"
+attempt_seconds = 600
+task_seconds = 1800
+transient_retries = 2
+max_candidates = 3
+max_workers = 1
+delegation_depth = 0
+output_bytes = 2097152
+cancel_grace_seconds = 3

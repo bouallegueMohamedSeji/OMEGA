@@ -1,0 +1,24 @@
+[eco]
+order = ["llamacpp","ollama","agy","codex","claude"]
+effort = "low"
+[fast]
+order = ["agy","codex","claude","llamacpp","ollama"]
+effort = "medium"
+[balanced]
+order = ["codex","claude","agy","llamacpp","ollama"]
+effort = "high"
+[deep]
+order = ["claude","codex","agy","llamacpp","ollama"]
+effort = "xhigh"
+[local]
+order = ["llamacpp","ollama"]
+effort = "high"
+[offline]
+order = ["llamacpp"]
+effort = "high"
+[research]
+order = ["agy","claude","codex","llamacpp","ollama"]
+effort = "xhigh"
+[creative]
+order = ["claude","agy","codex","llamacpp","ollama"]
+effort = "high"

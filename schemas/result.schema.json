@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Omega 4.1 run response ",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "VALIDATED",
+        "QUEUED",
+        "RUNNING",
+        "VERIFYING",
+        "CANCEL_REQUESTED",
+        "RECOVERY_REQUIRED",
+        "WAITING_RESOURCE",
+        "WAITING_APPROVAL",
+        "RETRY_WAIT",
+        "PAUSED",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "eco",
+        "fast",
+        "balanced",
+        "deep",
+        "local",
+        "offline",
+        "research",
+        "creative"
+      ]
+    },
+    "spent_ms": {
+      "type": "integer"
+    },
+    "last": {
+      "type": "array"
+    },
+    "result_available": {
+      "type": "boolean"
+    },
+    "output": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "status",
+    "mode",
+    "spent_ms",
+    "last",
+    "result_available"
+  ]
+}

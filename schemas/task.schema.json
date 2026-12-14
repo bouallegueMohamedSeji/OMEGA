@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Omega 4.1 tasks database record",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "project_id": {
+      "type": "string"
+    },
+    "objective_ref": {
+      "type": "string"
+    },
+    "objective_hash": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "eco",
+        "fast",
+        "balanced",
+        "deep",
+        "local",
+        "offline",
+        "research",
+        "creative"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "VALIDATED",
+        "QUEUED",
+        "RUNNING",
+        "VERIFYING",
+        "CANCEL_REQUESTED",
+        "RECOVERY_REQUIRED",
+        "WAITING_RESOURCE",
+        "WAITING_APPROVAL",
+        "RETRY_WAIT",
+        "PAUSED",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "policy_snapshot": {
+      "type": "string",
+      "contentMediaType": "application/json"
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "spent_ms": {
+      "type": "integer"
+    },
+    "cancel_requested": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "objective_ref",
+    "objective_hash",
+    "mode",
+    "status",
+    "policy_snapshot",
+    "revision",
+    "created_at",
+    "updated_at",
+    "spent_ms",
+    "cancel_requested"
+  ]
+}

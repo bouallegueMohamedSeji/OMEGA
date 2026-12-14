@@ -1,0 +1,3 @@
+# Inventory entries whose id contains any term as a whole word (case-insensitive) are registered as
+# 'protected': name redacted, hidden from skill search, never eligible for routing.
+deny = ["bugtrace", "bugtraceai", "red-team", "redteam", "recon", "pentest", "exploit", "exploits", "malware", "c2", "offensive"]

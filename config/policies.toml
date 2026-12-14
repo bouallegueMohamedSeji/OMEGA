@@ -1,0 +1,5 @@
+default_class = "general"
+cloud_classes = ["public"]
+private_executors = ["deterministic"]
+disabled_classes = ["protected"]
+automatic_spend = 0

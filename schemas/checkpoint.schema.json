@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Omega 4.1 checkpoints database record",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "attempt_id": {
+      "type": "string"
+    },
+    "sequence": {
+      "type": "integer"
+    },
+    "state_ref": {
+      "type": "string"
+    },
+    "artifact_hash": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "task_id",
+    "attempt_id",
+    "sequence",
+    "state_ref",
+    "artifact_hash",
+    "created_at"
+  ]
+}

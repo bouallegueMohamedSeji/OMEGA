@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Omega 4.1 capabilities database record",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "source": {
+      "type": "string"
+    },
+    "fingerprint": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "eligibility": {
+      "type": "string"
+    },
+    "metadata_json": {
+      "type": "string",
+      "contentMediaType": "application/json"
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "name",
+    "version",
+    "source",
+    "fingerprint",
+    "eligibility",
+    "metadata_json"
+  ]
+}

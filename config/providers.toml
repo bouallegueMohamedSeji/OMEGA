@@ -1,0 +1,18 @@
+[claude]
+pool = "anthropic"
+model = "opus"
+[agy]
+pool = "google"
+model = "gemini-4-hydrogen-xhigh"
+[codex]
+pool = "openai"
+model = "gpt-6.3-astra"
+[hermes]
+pool = "openai"
+interface_only = true
+[llamacpp]
+pool = "local"
+[ollama]
+pool = "local"
+[deterministic]
+pool = "builtin"

@@ -1,0 +1,30 @@
+gpu_min_free_mib = 1400
+ram_min_free_mib = 3072
+commit_min_free_mib = 4096
+max_preflight_gpu_percent = 30
+poll_seconds = 2
+context = 6144
+[models.gemma]
+tag = "gemma4-26b-a4b-qat:latest"
+blob = "a586dac572e6"
+vram = 14900
+ram = 6144
+commit = 8192
+[models.gpt]
+tag = "gpt-oss:20b"
+blob = "8ecb5d4ad617"
+vram = 14500
+ram = 6144
+commit = 8192
+[models.qwen3]
+tag = "qwen3:30b"
+blob = "58574f2e94b9"
+vram = 14700
+ram = 12288
+commit = 16384
+[models.qwen4]
+tag = "qwen4-35b-a3b-128k:latest"
+blob = "daea797ee6a0"
+vram = 15565
+ram = 23757
+commit = 24576
